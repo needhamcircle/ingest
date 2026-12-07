@@ -164,11 +164,7 @@ module NeedhamCircle
 
       def build_sync(pages:)
         queue = pages.dup
-        Runner.new(
-          calendar: @calendar,
-          calendar_id: "events-cal-id",
-          fetcher: NeedhamFarm.new(fetch_page: ->(_offset) { queue.shift }, now: NOW)
-        )
+        @calendar.runner_for(NeedhamFarm.new(fetch_page: ->(_offset) { queue.shift }, now: NOW))
       end
 
       def page(events, offset: 0, total: nil)

@@ -232,11 +232,7 @@ module NeedhamCircle
 
       def build_sync(pages:)
         queue = pages.dup
-        Runner.new(
-          calendar: @calendar,
-          calendar_id: "events-cal-id",
-          fetcher: NeedhamObserver.new(fetch_page: ->(_page) { queue.shift })
-        )
+        @calendar.runner_for(NeedhamObserver.new(fetch_page: ->(_page) { queue.shift }))
       end
 
       def event_payload(id:, **overrides)

@@ -17,13 +17,7 @@ module NeedhamCircle
       end
 
       def test_delegates_to_tribe_and_upserts_events
-        sync =
-          Runner.new(
-            calendar: @calendar,
-            calendar_id: "events-cal-id",
-            fetcher: NeedhamConcertSociety.new(fetch_page: ->(_page) { @page })
-          )
-        @page = {
+        page = {
           "events" => [
             {
               "id" => 1,
@@ -39,7 +33,8 @@ module NeedhamCircle
           "total_pages" => 1
         }
 
-        assert sync.call
+        fetcher = NeedhamConcertSociety.new(fetch_page: ->(_page) { page })
+        assert @calendar.runner_for(fetcher).call
         event = @calendar.upserts[0][1]
         assert_equal "Orion Chamber Ensemble", event.title
         assert_equal "Chamber music", event.description

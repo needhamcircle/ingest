@@ -16,6 +16,10 @@ module NeedhamCircle
         @upserts = []
       end
 
+      def runner_for(fetcher)
+        Runner.new(calendar: self, calendar_id: "events-cal-id", source: fetcher.source, events: fetcher.fetch_events)
+      end
+
       def source_ids(_calendar_id, _source)
         GoogleCalendar::Result.new(@list_error ? nil : @existing, @list_error)
       end

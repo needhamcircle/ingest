@@ -58,13 +58,13 @@ module NeedhamCircle
       end
 
       def test_returns_false_when_fetch_yields_nil
-        sync = build_runner(NeedhamGov.new(fetch: -> { nil }, now: @now))
+        sync = @calendar.runner_for(NeedhamGov.new(fetch: -> { nil }, now: @now))
         refute sync.call
         assert_empty @calendar.upserts
       end
 
       def test_returns_false_when_parse_fails
-        sync = build_runner(NeedhamGov.new(fetch: -> { "not ics" }, now: @now))
+        sync = @calendar.runner_for(NeedhamGov.new(fetch: -> { "not ics" }, now: @now))
         refute sync.call
         assert_empty @calendar.upserts
       end
@@ -120,11 +120,7 @@ module NeedhamCircle
 
       def build_sync(events:)
         ics = build_ics(events)
-        build_runner(NeedhamGov.new(fetch: -> { ics }, now: @now))
-      end
-
-      def build_runner(fetcher)
-        Runner.new(calendar: @calendar, calendar_id: "events-cal-id", fetcher: fetcher)
+        @calendar.runner_for(NeedhamGov.new(fetch: -> { ics }, now: @now))
       end
 
       def vevent(uid:, summary: "Event #{uid}", description: "", location: "Town Hall",

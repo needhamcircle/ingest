@@ -183,11 +183,7 @@ module NeedhamCircle
       private
 
       def build_sync(response)
-        Runner.new(
-          calendar: @calendar,
-          calendar_id: "events-cal-id",
-          fetcher: VolanteFarms.new(fetch: -> { response }, now: NOW)
-        )
+        @calendar.runner_for(VolanteFarms.new(fetch: -> { response }, now: NOW))
       end
 
       def payload(events)

@@ -17,13 +17,7 @@ module NeedhamCircle
       end
 
       def test_decodes_entity_encoded_titles_and_delegates
-        sync =
-          Runner.new(
-            calendar: @calendar,
-            calendar_id: "events-cal-id",
-            fetcher: NeedhamHistory.new(fetch_page: ->(_page) { @page })
-          )
-        @page = {
+        page = {
           "events" => [
             {
               "id" => 1,
@@ -39,7 +33,8 @@ module NeedhamCircle
           "total_pages" => 1
         }
 
-        assert sync.call
+        fetcher = NeedhamHistory.new(fetch_page: ->(_page) { page })
+        assert @calendar.runner_for(fetcher).call
         event = @calendar.upserts[0][1]
         assert_equal "Crime of the Century: How the Brink’s Robbers Stole Millions", event.title
         assert_equal "A talk with Stephanie Schorow.", event.description

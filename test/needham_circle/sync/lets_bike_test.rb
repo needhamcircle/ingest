@@ -169,8 +169,7 @@ module NeedhamCircle
       def run_sync(response)
         with_server(response) do |endpoint|
           fetcher = LetsBike.new(endpoint: endpoint)
-          runner = Runner.new(calendar: @calendar, calendar_id: "events-cal-id", fetcher: fetcher)
-          runner.call
+          @calendar.runner_for(fetcher).call
         end
       end
 

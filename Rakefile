@@ -17,14 +17,16 @@ $LOAD_PATH.unshift File.expand_path("lib", __dir__)
 require "needham_circle"
 
 namespace :sync do
-  def run_sync(fetcher)
+  def run_sync(fetcher_class)
     logger = Logger.new($stdout)
+    fetcher = fetcher_class.new(logger: logger)
     secrets = NeedhamCircle::Env.secrets
     sync =
       NeedhamCircle::Sync::Runner.new(
         calendar: NeedhamCircle::GoogleCalendar.new(secrets.fetch("SERVICE_ACCOUNT_KEY")),
         calendar_id: secrets.fetch("EVENTS_CALENDAR_ID"),
-        fetcher: fetcher.new(logger: logger),
+        source: fetcher.source,
+        events: fetcher.fetch_events,
         logger: logger
       )
 

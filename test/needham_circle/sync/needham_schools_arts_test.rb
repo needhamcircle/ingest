@@ -58,11 +58,7 @@ module NeedhamCircle
       private
 
       def build_sync(payload)
-        Runner.new(
-          calendar: @calendar,
-          calendar_id: "events-cal-id",
-          fetcher: NeedhamSchoolsArts.new(fetch: -> { payload })
-        )
+        @calendar.runner_for(NeedhamSchoolsArts.new(fetch: -> { payload }))
       end
     end
   end
