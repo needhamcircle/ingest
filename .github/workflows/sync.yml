@@ -5,6 +5,10 @@ on:
     - cron: "23 7 * * *"
   workflow_dispatch:
 
+concurrency:
+  group: calendar-sync
+  cancel-in-progress: false
+
 jobs:
   # Emit the list of sources so the matrix stays driven by the registered
   # fetchers (`rake sync:list`) rather than a second copy of the names here.
@@ -12,6 +16,9 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       sources: ${{ steps.list.outputs.sources }}
+      # A full re-run starts a fresh batch. A retry of failed jobs can reuse
+      # the successful exports from the same discovery job.
+      batch: ${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@v7
       - uses: ruby/setup-ruby@v1
@@ -23,7 +30,7 @@ jobs:
         # stdout noise can't corrupt the value the matrix parses via fromJson.
         run: echo "sources=$(bundle exec rake sync:list | tail -n1)" >> "$GITHUB_OUTPUT"
 
-  sync:
+  fetch:
     needs: discover
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -39,7 +46,36 @@ jobs:
         with:
           ruby-version: "4.0"
           bundler-cache: true
-      - run: bundle exec rake sync:${{ matrix.source }}
+      - name: Export source events
+        env:
+          SOURCE: ${{ matrix.source }}
+        run: bundle exec rake "sync:$SOURCE:json" > "$RUNNER_TEMP/$SOURCE.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: events-${{ needs.discover.outputs.batch }}-${{ matrix.source }}
+          path: ${{ runner.temp }}/${{ matrix.source }}.json
+          if-no-files-found: error
+          overwrite: true
+
+  publish:
+    needs: [discover, fetch]
+    # A broken feed still fails its job. Publish files from the other workers.
+    if: ${{ !cancelled() && needs.discover.result == 'success' && (needs.fetch.result == 'success' || needs.fetch.result == 'failure') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "4.0"
+          bundler-cache: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: events-${{ needs.discover.outputs.batch }}-*
+          path: ${{ runner.temp }}/events
+          merge-multiple: true
+      - name: Publish events
+        run: bundle exec rake "sync:write[$RUNNER_TEMP/events]"
         env:
           SERVICE_ACCOUNT_KEY: ${{ secrets.SERVICE_ACCOUNT_KEY }}
           EVENTS_CALENDAR_ID: ${{ secrets.EVENTS_CALENDAR_ID }}

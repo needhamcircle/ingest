@@ -13,6 +13,7 @@ require "needham_circle/source"
 require "needham_circle/sync"
 require "needham_circle/sync/http"
 require "needham_circle/sync/runner"
+require "needham_circle/sync/event_files"
 require "needham_circle/sync/tribe"
 
 require "needham_circle/sync/green_needham"

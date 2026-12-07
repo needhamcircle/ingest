@@ -19,11 +19,26 @@ secrets: `SERVICE_ACCOUNT_KEY` and `EVENTS_CALENDAR_ID`.
 
 ```
 bundle exec rake sync:list             # the source names (drives the CI matrix)
-bundle exec rake sync:needham_gov      # sync one source
-bundle exec rake sync:needham_gov:json # print events as JSON
 bundle exec rake test                  # run the tests
 bin/console                            # REPL with a fetcher helper per source
 ```
+
+To sync locally, export each source into a fresh directory using its source
+name as the filename. Pass that directory to the writer once.
+
+```
+events_dir=$(mktemp -d)
+bundle exec rake sync:needham_gov:json > "$events_dir/needham_gov.json" &&
+  bundle exec rake "sync:write[$events_dir]"
+```
+
+Each source runs on its own GitHub Actions runner. It uploads a JSON file on
+success, including an empty array when there are no events. A failed fetch
+marks the run failed while the other workers finish their uploads.
+
+One publish job downloads the source artifacts and processes them in filename
+order. Only that job receives calendar credentials. Scheduled and manual runs
+share a concurrency group.
 
 ## Adding a source
 

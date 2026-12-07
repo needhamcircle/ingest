@@ -8,7 +8,7 @@ module NeedhamCircle
     # sources sync. Each fetcher class calls `Sync.register(self)` in its body,
     # so this list is derived from the classes themselves rather than a parallel
     # names array, and there is no name->class lookup to keep in step. A source's
-    # feed name (its `sync:<name>` rake task, CI matrix entry, and bin/console
+    # feed name (its `sync:<name>:json` rake task, CI matrix entry, and bin/console
     # helper) is just its class name in snake_case; see .name_for.
     @fetchers = []
 

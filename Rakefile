@@ -17,27 +17,21 @@ $LOAD_PATH.unshift File.expand_path("lib", __dir__)
 require "needham_circle"
 
 namespace :sync do
-  def run_sync(fetcher_class)
-    logger = Logger.new($stdout)
-    fetcher = fetcher_class.new(logger: logger)
+  desc "Publish saved source events to Google Calendar in filename order"
+  task :write, [:directory] do |_, args|
+    directory = args.fetch(:directory)
     secrets = NeedhamCircle::Env.secrets
-    sync =
-      NeedhamCircle::Sync::Runner.new(
-        calendar: NeedhamCircle::GoogleCalendar.new(secrets.fetch("SERVICE_ACCOUNT_KEY")),
-        calendar_id: secrets.fetch("EVENTS_CALENDAR_ID"),
-        source: fetcher.source,
-        events: fetcher.fetch_events,
-        logger: logger
-      )
-
-    exit(sync.call ? 0 : 1)
+    success = NeedhamCircle::Sync::EventFiles.write(
+      directory,
+      calendar: NeedhamCircle::GoogleCalendar.new(secrets.fetch("SERVICE_ACCOUNT_KEY")),
+      calendar_id: secrets.fetch("EVENTS_CALENDAR_ID"),
+      logger: Logger.new($stderr)
+    )
+    abort "one or more sources failed to publish" unless success
   end
 
   NeedhamCircle::Sync.fetchers.each do |fetcher|
     name = NeedhamCircle::Sync.name_for(fetcher)
-
-    desc "Sync #{name} events into the public Google Calendar"
-    task(name.to_sym) { run_sync(fetcher) }
 
     desc "Print #{name} events as JSON"
     task(:"#{name}:json") do
