@@ -38,19 +38,23 @@ module NeedhamCircle
     #: (String calendar_id, String source) -> Result[Hash[String, String]]
     def source_ids(calendar_id, source)
       Result.wrap do
-        @service
-          .list_events(
-            calendar_id,
-            private_extended_property: ["source=#{source}"],
-            single_events: true,
-            show_deleted: false,
-            max_results: 2500
-          )
-          .items
-          .each_with_object({}) do |google_event, ids|
-            source_id = google_event.extended_properties&.private&.[]("source_id")
-            ids[source_id] = google_event.id if source_id
+        events =
+          @service.fetch_all(cache: false) do |page_token|
+            @service.list_events(
+              calendar_id,
+              private_extended_property: ["source=#{source}"],
+              single_events: true,
+              show_deleted: false,
+              max_results: 2500,
+              page_token: page_token,
+              fields: "nextPageToken,items(id,extendedProperties/private)"
+            )
           end
+
+        events.each_with_object({}) do |google_event, ids|
+          source_id = google_event.extended_properties&.private&.[]("source_id")
+          ids[source_id] = google_event.id if source_id
+        end
       end
     end
 
