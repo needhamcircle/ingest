@@ -37,8 +37,10 @@ success, including an empty array when there are no events. A failed fetch
 marks the run failed while the other workers finish their uploads.
 
 One publish job downloads the source artifacts and processes them in filename
-order. Only that job receives calendar credentials. Scheduled and manual runs
-share a concurrency group.
+order. Only that job receives calendar credentials. Rate-limited requests
+retry up to six times using the delay in Google’s `Retry-After` header. If the
+header is missing or invalid, the writer uses exponential backoff with jitter.
+Scheduled and manual runs share a concurrency group.
 
 ## Adding a source
 
