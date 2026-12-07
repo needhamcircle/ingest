@@ -22,10 +22,11 @@ module NeedhamCircle
 
         # GET url and parse the body as JSON, or nil on request failure or
         # malformed JSON (logged).
-        #: (String url, ?Hash[String, String] headers, ?logger: Logger?) -> untyped
-        def get_json(url, headers = {}, logger: nil)
+        #: (String url, ?Hash[String, String] headers, ?logger: Logger?, ?allow_duplicate_key: bool) -> untyped
+        def get_json(url, headers = {}, logger: nil, allow_duplicate_key: false)
           uri = URI(url)
-          parse_json(perform(uri, Net::HTTP::Get.new(uri.request_uri), headers, logger), url, logger)
+          response = perform(uri, Net::HTTP::Get.new(uri.request_uri), headers, logger)
+          parse_json(response, url, logger, allow_duplicate_key: allow_duplicate_key)
         end
 
         # POST a JSON body to url and parse the JSON response, or nil on failure.
@@ -70,9 +71,9 @@ module NeedhamCircle
           nil
         end
 
-        #: (Net::HTTPResponse? response, String url, Logger? logger) -> untyped
-        def parse_json(response, url, logger)
-          response && JSON.parse(response.body)
+        #: (Net::HTTPResponse? response, String url, Logger? logger, ?allow_duplicate_key: bool) -> untyped
+        def parse_json(response, url, logger, allow_duplicate_key: false)
+          response && JSON.parse(response.body, allow_duplicate_key: allow_duplicate_key)
         rescue JSON::ParserError => error
           logger&.error(
             "Sync::HTTP #{url} returned invalid JSON " \

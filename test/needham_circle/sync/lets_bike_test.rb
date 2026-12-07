@@ -23,6 +23,15 @@ module NeedhamCircle
         assert_equal "Group Ride", @calendar.upserts[1][1].title
       end
 
+      def test_reads_upcoming_events_when_squarespace_repeats_metadata_keys
+        assert_sync(
+          "website" => JSON::Fragment.new('{"siteTitle":"First","siteTitle":"Second"}'),
+          "upcoming" => [event_payload(id: "ride")]
+        )
+
+        assert_equal ["ride"], @calendar.upserts.map { |_, event| event.source_id }
+      end
+
       def test_updates_when_source_id_matches_existing
         @calendar.existing = { "a" => "google-evt-1" }
 
