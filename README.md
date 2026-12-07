@@ -18,10 +18,11 @@ secrets: `SERVICE_ACCOUNT_KEY` and `EVENTS_CALENDAR_ID`.
 ## Usage
 
 ```
-bundle exec rake sync:list          # the source names (drives the CI matrix)
-bundle exec rake sync:needham_gov   # sync one source
-bundle exec rake test
-bin/console                         # REPL with a fetcher helper per source
+bundle exec rake sync:list             # the source names (drives the CI matrix)
+bundle exec rake sync:needham_gov      # sync one source
+bundle exec rake sync:needham_gov:json # print events as JSON
+bundle exec rake test                  # run the tests
+bin/console                            # REPL with a fetcher helper per source
 ```
 
 ## Adding a source

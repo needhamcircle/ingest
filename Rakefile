@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require "rake/testtask"
+require "logger"
 
 Rake::TestTask.new do |t|
   t.libs << "lib"
@@ -17,8 +18,6 @@ require "needham_circle"
 
 namespace :sync do
   def run_sync(fetcher)
-    require "logger"
-
     logger = Logger.new($stdout)
     secrets = NeedhamCircle::Env.secrets
     sync =
@@ -39,7 +38,11 @@ namespace :sync do
     task(name.to_sym) { run_sync(fetcher) }
 
     desc "Print #{name} events as JSON"
-    task("#{name}:json".to_sym) { puts(JSON.pretty_generate(fetcher.new.fetch_events)) }
+    task(:"#{name}:json") do
+      events = fetcher.new(logger: Logger.new($stderr)).fetch_events
+      abort "#{name} fetch failed" if events.nil?
+      puts(JSON.pretty_generate(events))
+    end
   end
 
   desc "Print the sync source names as a JSON array (drives the CI matrix)"
