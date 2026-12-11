@@ -6,81 +6,112 @@ require "uri"
 
 module NeedhamCircle
   module Sync
-    # Shared HTTP fetch helpers for the syncers — one home for the SSL/timeout/
-    # User-Agent setup and the status/transport/JSON error handling. Everything
-    # returns nil (and logs) on failure, so a broken feed degrades gracefully
-    # rather than raising.
+    # Shared HTTP transport for the syncers. Each completed request returns a
+    # response that the source can inspect before it reads the feed.
     module HTTP
+      OPEN_TIMEOUT_RETRY_DELAYS = [2, 4].freeze
+
+      class Response
+        #: (Net::HTTPResponse response, URI uri, Logger? logger) -> void
+        def initialize(response, uri, logger)
+          @response = response
+          @uri = uri
+          @logger = logger
+        end
+
+        #: () -> Integer
+        def status
+          @response.code.to_i
+        end
+
+        #: (String header) -> String?
+        def [](header)
+          @response[header]
+        end
+
+        #: () -> bool
+        def success?
+          @response.is_a?(Net::HTTPSuccess)
+        end
+
+        #: () -> String?
+        def body
+          @response.body
+        end
+
+        #: (?allow_duplicate_key: bool) -> untyped
+        def json(allow_duplicate_key: false)
+          return unless success?
+
+          JSON.parse(body.to_s, allow_duplicate_key: allow_duplicate_key)
+        rescue JSON::ParserError => error
+          @logger&.error(
+            "Sync::HTTP #{@uri} returned invalid JSON " \
+              "(Content-Type: #{self["Content-Type"].inspect}): #{error.message}; " \
+              "body starts with: #{body.to_s[0, 500].inspect}"
+          )
+          nil
+        end
+      end
+
       class << self
-        # GET url and return the response body, or nil on a non-2xx status or a
-        # transport error (both logged).
-        #: (String url, ?Hash[String, String] headers, ?logger: Logger?) -> String?
+        #: (String url, ?Hash[String, String] headers, ?logger: Logger?) -> Response?
         def get(url, headers = {}, logger: nil)
           uri = URI(url)
-          perform(uri, Net::HTTP::Get.new(uri.request_uri), headers, logger)&.body
+          perform(uri, Net::HTTP::Get.new(uri.request_uri), headers, logger)
         end
 
-        # GET url and parse the body as JSON, or nil on request failure or
-        # malformed JSON (logged).
-        #: (String url, ?Hash[String, String] headers, ?logger: Logger?, ?allow_duplicate_key: bool) -> untyped
-        def get_json(url, headers = {}, logger: nil, allow_duplicate_key: false)
-          uri = URI(url)
-          response = perform(uri, Net::HTTP::Get.new(uri.request_uri), headers, logger)
-          parse_json(response, url, logger, allow_duplicate_key: allow_duplicate_key)
-        end
-
-        # POST a JSON body to url and parse the JSON response, or nil on failure.
-        #: (String url, String body, ?Hash[String, String] headers, ?logger: Logger?) -> untyped
+        #: (String url, String body, ?Hash[String, String] headers, ?logger: Logger?) -> Response?
         def post_json(url, body, headers = {}, logger: nil)
           uri = URI(url)
           request = Net::HTTP::Post.new(uri.request_uri)
           request.body = body
           request["Content-Type"] = "application/json"
-          parse_json(perform(uri, request, headers, logger), url, logger)
+          perform(uri, request, headers, logger)
         end
 
-        # POST form-encoded params to url and parse the JSON response, or nil
-        # on failure.
-        #: (String url, Hash[String, String] params, ?Hash[String, String] headers, ?logger: Logger?) -> untyped
+        #: (String url, Hash[String, String] params, ?Hash[String, String] headers, ?logger: Logger?) -> Response?
         def post_form(url, params, headers = {}, logger: nil)
           uri = URI(url)
           request = Net::HTTP::Post.new(uri.request_uri)
           request.set_form_data(params)
-          parse_json(perform(uri, request, headers, logger), url, logger)
+          perform(uri, request, headers, logger)
         end
 
         private
 
-        #: (URI uri, Net::HTTPRequest request, Hash[String, String] headers, Logger? logger) -> Net::HTTPResponse?
+        #: (URI uri, Net::HTTPRequest request, Hash[String, String] headers, Logger? logger) -> Response?
         def perform(uri, request, headers, logger)
           request["User-Agent"] = USER_AGENT
           headers.each { |name, value| request[name] = value }
 
-          http = Net::HTTP.new(uri.host, uri.port)
-          http.use_ssl = uri.scheme == "https"
-          http.open_timeout = 10
-          http.read_timeout = 30
+          retries = 0
+          begin
+            response = Response.new(send_request(uri, request), uri, logger)
+          rescue Net::OpenTimeout
+            delay = OPEN_TIMEOUT_RETRY_DELAYS[retries]
+            raise unless delay && request.method == "GET"
 
-          response = http.request(request)
-          return response if response.is_a?(Net::HTTPSuccess)
+            retries += 1
+            logger&.warn("Sync::HTTP GET #{uri} raised Net::OpenTimeout, retry #{retries} in #{delay}s")
+            sleep(delay)
+            retry
+          end
 
-          logger&.error("Sync::HTTP #{request.method} #{uri} returned status #{response.code}")
-          nil
+          logger&.error("Sync::HTTP #{request.method} #{uri} returned status #{response.status}") unless response.success?
+          response
         rescue StandardError => error
           logger&.error("Sync::HTTP #{request.method} #{uri} raised: #{error.class}: #{error.message}")
           nil
         end
 
-        #: (Net::HTTPResponse? response, String url, Logger? logger, ?allow_duplicate_key: bool) -> untyped
-        def parse_json(response, url, logger, allow_duplicate_key: false)
-          response && JSON.parse(response.body, allow_duplicate_key: allow_duplicate_key)
-        rescue JSON::ParserError => error
-          logger&.error(
-            "Sync::HTTP #{url} returned invalid JSON " \
-              "(Content-Type: #{response["Content-Type"].inspect}): #{error.message}; " \
-              "body starts with: #{response.body.to_s[0, 500].inspect}"
-          )
-          nil
+        #: (URI uri, Net::HTTPRequest request) -> Net::HTTPResponse
+        def send_request(uri, request)
+          http = Net::HTTP.new(uri.host, uri.port)
+          http.use_ssl = uri.scheme == "https"
+          http.open_timeout = 10
+          http.read_timeout = 30
+          http.request(request)
         end
       end
     end

@@ -63,7 +63,7 @@ module NeedhamCircle
             "categoryFieldValue" => "",
             "filterOptions" => nil
           )
-        Sync::HTTP.post_json(EVENTS_URL, body, logger: @logger)
+        Sync::HTTP.post_json(EVENTS_URL, body, logger: @logger)&.json
       end
 
       #: (Hash[String, untyped] raw) -> Event?

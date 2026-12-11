@@ -5,11 +5,8 @@ require "uri"
 module NeedhamCircle
   module Sync
     # Fetches and normalizes events from a WordPress "The Events Calendar"
-    # (Tribe) REST endpoint. Several Needham sources run this same plugin and
-    # differ only in their endpoint and how a couple of fields are cleaned, so
-    # each such source injects a configured Tribe as its collaborator (see
-    # Sync::Lwv, Sync::GreenNeedham, Sync::NeedhamObserver) rather than
-    # re-implementing the pagination/HTTP/parsing.
+    # (Tribe) REST endpoint. Sources with custom responses or event markup
+    # can specialize page parsing and field cleanup.
     class Tribe
       PER_PAGE = 50
 
@@ -18,18 +15,10 @@ module NeedhamCircle
       # we hand Google an IANA zone and let it apply DST correctly.
       TIMEZONE = "America/New_York"
 
-      # Default field cleaners. Titles pass through untouched; descriptions are
-      # reduced from HTML to display text. A source with quirkier markup (e.g.
-      # entity-encoded titles or Tribe block wrappers) supplies its own.
-      IDENTITY = ->(raw) { raw.to_s }
-      HTML_TO_TEXT = ->(raw) { Sync.html_to_text(raw) }
-
-      #: (source: Source, endpoint: String, ?title: ^(String?) -> String, ?description: ^(String?) -> String, ?fetch_page: ^(Integer) -> Hash[String, untyped]?, ?logger: Logger?) -> void
-      def initialize(source:, endpoint:, title: IDENTITY, description: HTML_TO_TEXT, fetch_page: nil, logger: nil)
+      #: (source: Source, endpoint: String, ?fetch_page: ^(Integer) -> Hash[String, untyped]?, ?logger: Logger?) -> void
+      def initialize(source:, endpoint:, fetch_page: nil, logger: nil)
         @source = source
         @endpoint = endpoint
-        @title = title
-        @description = description
         @fetch_page = fetch_page || method(:fetch_page_from_api)
         @logger = logger
       end
@@ -63,15 +52,31 @@ module NeedhamCircle
         uri = URI(@endpoint)
         uri.query =
           URI.encode_www_form(per_page: PER_PAGE, page: page, status: "publish")
-        Sync::HTTP.get_json(uri.to_s, logger: @logger)
+        response = Sync::HTTP.get(uri.to_s, logger: @logger)
+        parse_page(response) if response
+      end
+
+      #: (HTTP::Response response) -> Hash[String, untyped]?
+      def parse_page(response)
+        response.json
+      end
+
+      #: (String? raw) -> String
+      def clean_title(raw)
+        raw.to_s
+      end
+
+      #: (String? html) -> String
+      def clean_description(html)
+        Sync.html_to_text(html)
       end
 
       #: (Hash[String, untyped] raw) -> Event
       def build_event(raw)
         Event.new(
           source_id: raw.fetch("id").to_s,
-          title: @title.call(raw["title"]),
-          description: @description.call(raw["description"]),
+          title: clean_title(raw["title"]),
+          description: clean_description(raw["description"]),
           location: format_location(raw["venue"]),
           url: raw["url"].to_s,
           start_at: Sync.format_time(raw["start_date"]),

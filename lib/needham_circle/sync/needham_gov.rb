@@ -60,7 +60,8 @@ module NeedhamCircle
 
       #: () -> String?
       def fetch_from_api
-        Sync::HTTP.get(ENDPOINT, logger: @logger)
+        response = Sync::HTTP.get(ENDPOINT, logger: @logger)
+        response.body if response&.success?
       end
 
       #: (Icalendar::Event ics_event) -> Event

@@ -4,13 +4,9 @@ require "cgi/escape"
 
 module NeedhamCircle
   module Sync
-    # Needham Observer runs The Events Calendar (Tribe), but authors events in
-    # the block editor, so it delegates to a Tribe fetcher with two field
-    # cleaners: titles arrive HTML-entity-encoded, and descriptions wrap the
-    # prose in Tribe's rendered blocks (a leading schedule widget, then — after
-    # the prose — an "Add to calendar" subscribe dropdown, event-meta, and venue
-    # block) that must be stripped before reducing to text.
-    class NeedhamObserver
+    # The Observer's block editor emits entity-encoded titles and wraps
+    # descriptions in a schedule widget and trailing calendar controls.
+    class NeedhamObserver < Tribe
       Sync.register(self)
 
       ENDPOINT = "https://needhamobserver.com/wp-json/tribe/events/v1/events"
@@ -18,29 +14,26 @@ module NeedhamCircle
       SCHEDULE_BLOCK = %r{<div\b[^>]*tribe-events-schedule\b.*?</div>}mi
       TRAILING_BLOCKS = %r{<div\b[^>]*tribe-block__events-link\b.*\z}mi
 
-      #: (?fetch_page: ^(Integer) -> Hash[String, untyped]?, ?logger: Logger?) -> void
-      def initialize(**options)
-        @tribe =
-          Tribe.new(
-            source: Source::NO,
-            endpoint: ENDPOINT,
-            title: ->(raw) { CGI.unescapeHTML(raw.to_s) },
-            description: method(:clean_description),
-            **options
-          )
-      end
-
-      #: () -> Source
-      def source
-        @tribe.source
-      end
-
-      #: () -> Array[Event]?
-      def fetch_events
-        @tribe.fetch_events
+      #: (?endpoint: String, ?fetch_page: ^(Integer) -> Hash[String, untyped]?, ?logger: Logger?) -> void
+      def initialize(endpoint: ENDPOINT, **options)
+        super(source: Source::NO, endpoint: endpoint, **options)
       end
 
       private
+
+      #: (HTTP::Response response) -> Hash[String, untyped]?
+      def parse_page(response)
+        if response.status == 202 || response["sg-captcha"].to_s.strip.casecmp?("challenge")
+          @logger&.error("Sync::NeedhamObserver received a SiteGround CAPTCHA (HTTP #{response.status})")
+          return nil
+        end
+        response.json
+      end
+
+      #: (String? raw) -> String
+      def clean_title(raw)
+        CGI.unescapeHTML(raw.to_s)
+      end
 
       #: (String? html) -> String
       def clean_description(html)

@@ -106,7 +106,7 @@ module NeedhamCircle
             "calendar_id" => "0"
           },
           logger: @logger
-        )
+        )&.json
       end
 
       #: (Hash[String, untyped] raw) -> Event

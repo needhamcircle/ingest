@@ -4,33 +4,22 @@ require "cgi/escape"
 
 module NeedhamCircle
   module Sync
-    # Needham History Center runs The Events Calendar (Tribe). Its descriptions
-    # are plain HTML, but its titles arrive HTML-entity-encoded, so it delegates
-    # to a Tribe fetcher with just a title-decoding cleaner.
-    class NeedhamHistory
+    # Needham History Center's Tribe feed uses HTML entities in event titles.
+    class NeedhamHistory < Tribe
       Sync.register(self)
 
       ENDPOINT = "https://needhamhistory.org/wp-json/tribe/events/v1/events"
 
       #: (?fetch_page: ^(Integer) -> Hash[String, untyped]?, ?logger: Logger?) -> void
       def initialize(**options)
-        @tribe =
-          Tribe.new(
-            source: Source::NH,
-            endpoint: ENDPOINT,
-            title: ->(raw) { CGI.unescapeHTML(raw.to_s) },
-            **options
-          )
+        super(source: Source::NH, endpoint: ENDPOINT, **options)
       end
 
-      #: () -> Source
-      def source
-        @tribe.source
-      end
+      private
 
-      #: () -> Array[Event]?
-      def fetch_events
-        @tribe.fetch_events
+      #: (String? raw) -> String
+      def clean_title(raw)
+        CGI.unescapeHTML(raw.to_s)
       end
     end
   end

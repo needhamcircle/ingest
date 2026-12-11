@@ -12,12 +12,13 @@ module NeedhamCircle
   class Test < Minitest::Test
     private
 
-    def with_server(response)
+    def with_server(response, status: "200 OK", headers: {})
       dumped = JSON.dump(response)
       transport = [
-        "HTTP/1.1 200 OK",
+        "HTTP/1.1 #{status}",
         "Content-Type: application/json",
         "Content-Length: #{dumped.bytesize}",
+        *headers.map { |name, value| "#{name}: #{value}" },
         "",
         dumped
       ].join("\r\n")

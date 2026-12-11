@@ -20,7 +20,7 @@ module NeedhamCircle
 
       def fetch_events
         # Squarespace repeats keys such as siteTitle in the metadata surrounding the events.
-        payload = Sync::HTTP.get_json(@endpoint, logger: @logger, allow_duplicate_key: true)
+        payload = Sync::HTTP.get(@endpoint, logger: @logger)&.json(allow_duplicate_key: true)
         return nil if payload.nil?
 
         (payload["upcoming"] || []).map do |raw|

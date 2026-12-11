@@ -76,7 +76,7 @@ module NeedhamCircle
         return nil if instance.nil?
 
         body = JSON.generate("query" => { "paging" => { "limit" => PER_PAGE, "offset" => offset } })
-        Sync::HTTP.post_json(EVENTS_QUERY_URL, body, { "Authorization" => instance }, logger: @logger)
+        Sync::HTTP.post_json(EVENTS_QUERY_URL, body, { "Authorization" => instance }, logger: @logger)&.json
       end
 
       # The Wix Events app's instance token, good for the life of this run.
@@ -90,7 +90,7 @@ module NeedhamCircle
         # This viewer API is undocumented and brittle, so guard each level of
         # the response shape rather than trusting it: Hash#dig would still raise
         # if `apps` or its entry came back as a non-Hash.
-        data = Sync::HTTP.get_json(ACCESS_TOKENS_URL, logger: @logger)
+        data = Sync::HTTP.get(ACCESS_TOKENS_URL, logger: @logger)&.json
         apps = data["apps"] if data.is_a?(Hash)
         app = apps[EVENTS_APP_ID] if apps.is_a?(Hash)
         token = app["instance"] if app.is_a?(Hash)
