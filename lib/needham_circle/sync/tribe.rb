@@ -5,10 +5,10 @@ require "uri"
 module NeedhamCircle
   module Sync
     # Fetches and normalizes events from a WordPress "The Events Calendar"
-    # (Tribe) REST endpoint. Sources with custom responses or event markup
-    # can specialize page parsing and field cleanup.
+    # (Tribe) REST endpoint.
     class Tribe
       PER_PAGE = 50
+      CAPTCHA_RETRY_DELAY = 30
 
       # Tribe's `timezone` field is a fixed offset abbreviation (e.g. "UTC-5")
       # that doesn't track DST. Every Tribe source here is local to Needham, so
@@ -52,13 +52,31 @@ module NeedhamCircle
         uri = URI(@endpoint)
         uri.query =
           URI.encode_www_form(per_page: PER_PAGE, page: page, status: "publish")
-        response = Sync::HTTP.get(uri.to_s, logger: @logger)
-        parse_page(response) if response
+        retried = false
+        loop do
+          response = Sync::HTTP.get(uri.to_s, logger: @logger)
+          return unless response
+          return response.json unless siteground_captcha?(response)
+
+          message = "Sync[#{source.slug}] page #{page} received a SiteGround CAPTCHA (HTTP #{response.status})"
+          if retried || !response.success?
+            @logger&.error(message)
+            return nil
+          end
+
+          @logger&.warn("#{message}, retrying in #{CAPTCHA_RETRY_DELAY}s")
+          sleep(CAPTCHA_RETRY_DELAY)
+          retried = true
+        end
       end
 
-      #: (HTTP::Response response) -> Hash[String, untyped]?
-      def parse_page(response)
-        response.json
+      #: (HTTP::Response response) -> bool
+      def siteground_captcha?(response)
+        return true if response["sg-captcha"].to_s.strip.casecmp?("challenge")
+
+        body = response.body.to_s
+        body.lstrip.start_with?("<") &&
+          body.match?(%r{<meta\b[^>]*\bcontent\s*=\s*["']\s*\d+\s*;\s*(?:url=)?/\.well-known/sgcaptcha/}i)
       end
 
       #: (String? raw) -> String

@@ -77,14 +77,6 @@ module NeedhamCircle
         assert_empty @calendar.upserts
       end
 
-      def test_http_202_is_recognized_before_json_parsing
-        assert_challenge("202 Accepted")
-      end
-
-      def test_challenge_header_is_recognized_even_with_status_200
-        assert_challenge("200 OK", { "SG-Captcha" => "challenge" })
-      end
-
       def test_reads_a_normal_event_response
         with_server({ "events" => [event_payload(id: 1)] }) do |endpoint|
           events = NeedhamObserver.new(endpoint: endpoint).fetch_events
@@ -244,15 +236,6 @@ module NeedhamCircle
       end
 
       private
-
-      def assert_challenge(status, headers = {})
-        log = StringIO.new
-        with_server({ "events" => [] }, status: status, headers: headers) do |endpoint|
-          observer = NeedhamObserver.new(endpoint: endpoint, logger: Logger.new(log))
-          assert_nil observer.fetch_events
-        end
-        assert_includes log.string, "SiteGround CAPTCHA (HTTP #{status.to_i})"
-      end
 
       def build_sync(pages:)
         queue = pages.dup

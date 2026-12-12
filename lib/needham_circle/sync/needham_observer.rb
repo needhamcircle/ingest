@@ -21,15 +21,6 @@ module NeedhamCircle
 
       private
 
-      #: (HTTP::Response response) -> Hash[String, untyped]?
-      def parse_page(response)
-        if response.status == 202 || response["sg-captcha"].to_s.strip.casecmp?("challenge")
-          @logger&.error("Sync::NeedhamObserver received a SiteGround CAPTCHA (HTTP #{response.status})")
-          return nil
-        end
-        response.json
-      end
-
       #: (String? raw) -> String
       def clean_title(raw)
         CGI.unescapeHTML(raw.to_s)
