@@ -8,7 +8,7 @@ module NeedhamCircle
     # (Tribe) REST endpoint.
     class Tribe
       PER_PAGE = 50
-      CAPTCHA_RETRY_DELAY = 30
+      CAPTCHA_RETRY_DELAYS = [30, 60, 90].freeze
 
       # Tribe's `timezone` field is a fixed offset abbreviation (e.g. "UTC-5")
       # that doesn't track DST. Every Tribe source here is local to Needham, so
@@ -52,21 +52,22 @@ module NeedhamCircle
         uri = URI(@endpoint)
         uri.query =
           URI.encode_www_form(per_page: PER_PAGE, page: page, status: "publish")
-        retried = false
+        retries = 0
         loop do
           response = Sync::HTTP.get(uri.to_s, logger: @logger)
           return unless response
           return response.json unless siteground_captcha?(response)
 
           message = "Sync[#{source.slug}] page #{page} received a SiteGround CAPTCHA (HTTP #{response.status})"
-          if retried || !response.success?
+          delay = CAPTCHA_RETRY_DELAYS[retries]
+          unless delay && response.success?
             @logger&.error(message)
             return nil
           end
 
-          @logger&.warn("#{message}, retrying in #{CAPTCHA_RETRY_DELAY}s")
-          sleep(CAPTCHA_RETRY_DELAY)
-          retried = true
+          retries += 1
+          @logger&.warn("#{message}, retry #{retries} in #{delay}s")
+          sleep(delay)
         end
       end
 

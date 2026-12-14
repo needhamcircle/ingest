@@ -17,6 +17,8 @@ module NeedhamCircle
         responses = [
           { "total_pages" => 2, "events" => [{ "id" => 1 }] },
           CAPTCHA,
+          CAPTCHA,
+          CAPTCHA,
           { "total_pages" => 2, "events" => [{ "id" => 2 }] }
         ]
         feed = lambda do |path|
@@ -25,9 +27,9 @@ module NeedhamCircle
         end
 
         events = fetch(feed)
-        assert_equal %w[1 2 2], pages
+        assert_equal %w[1 2 2 2 2], pages
         assert_equal %w[1 2], events.map(&:source_id)
-        assert_equal [30], @delays
+        assert_equal [30, 60, 90], @delays
         assert_includes @log.string, "SiteGround CAPTCHA (HTTP 200)"
         refute_includes @log.string, "invalid JSON"
       end
@@ -39,7 +41,7 @@ module NeedhamCircle
         end
 
         assert_nil fetch(feed)
-        assert_equal [30], @delays
+        assert_equal [30, 60, 90], @delays
         assert_match(/ERROR .*page 2 received a SiteGround CAPTCHA/, @log.string)
       end
 
@@ -51,7 +53,7 @@ module NeedhamCircle
 
       def test_202_with_a_siteground_redirect_triggers_a_challenge_retry
         assert_nil fetch(CAPTCHA, status: "202 Accepted")
-        assert_equal [30], @delays
+        assert_equal [30, 60, 90], @delays
         assert_includes @log.string, "SiteGround CAPTCHA (HTTP 202)"
       end
 
@@ -64,7 +66,7 @@ module NeedhamCircle
 
       def test_challenge_header_triggers_a_retry_on_200
         assert_nil fetch({ "events" => [] }, headers: { "SG-Captcha" => "challenge" })
-        assert_equal [30], @delays
+        assert_equal [30, 60, 90], @delays
         assert_includes @log.string, "SiteGround CAPTCHA (HTTP 200)"
       end
 
